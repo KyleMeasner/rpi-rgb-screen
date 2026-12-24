@@ -5,11 +5,13 @@ import (
 	"image/draw"
 	"log"
 	"rpi-rgb-screen/config"
+	"rpi-rgb-screen/constants"
 	"rpi-rgb-screen/data"
 	"rpi-rgb-screen/fonts"
 	"rpi-rgb-screen/screen"
 	"rpi-rgb-screen/transition"
 	"rpi-rgb-screen/utils"
+	"time"
 
 	rgbmatrix "github.com/KyleMeasner/go-rpi-rgb-led-matrix"
 )
@@ -20,6 +22,7 @@ type ScreenManager struct {
 	Canvas           *rgbmatrix.Canvas
 	DataManager      *data.DataManager
 	Fonts            *fonts.Fonts
+	lastFrameTime    time.Time
 }
 
 func NewScreenManager(fonts *fonts.Fonts, canvas *rgbmatrix.Canvas, dataManager *data.DataManager) *ScreenManager {
@@ -186,6 +189,7 @@ func (s *ScreenManager) initializeTransitScreens() []screen.Screen {
 
 func (s *ScreenManager) Run() {
 	s.ScreenGroupIndex = 0
+	s.lastFrameTime = time.Now()
 
 	// Prep the first screen before we start the loop
 	s.ScreenGroups[s.ScreenGroupIndex].Initialize()
@@ -245,6 +249,7 @@ func (s *ScreenManager) DisplayScreen(screen screen.Screen, nextScreenReadyChan 
 		renderedScreen, currScreenDone = screen.Render()
 		draw.Draw(s.Canvas, s.Canvas.Bounds(), renderedScreen, image.Point{}, draw.Over)
 		s.Canvas.Render()
+		s.throttleFrameRate()
 	}
 }
 
@@ -257,5 +262,16 @@ func (s *ScreenManager) DisplayTransition(transition transition.Transition) {
 		renderedTransition, transitionDone = transition.Render()
 		draw.Draw(s.Canvas, s.Canvas.Bounds(), renderedTransition, image.Point{}, draw.Over)
 		s.Canvas.Render()
+		s.throttleFrameRate()
 	}
+}
+
+// throttleFrameRate sleeps until the next frame is due, capping the frame rate
+// at constants.MAX_FPS. It should be called after each frame is rendered.
+func (s *ScreenManager) throttleFrameRate() {
+	elapsed := time.Since(s.lastFrameTime)
+	if elapsed < constants.MAX_FRAME_DURATION {
+		time.Sleep(constants.MAX_FRAME_DURATION - elapsed)
+	}
+	s.lastFrameTime = time.Now()
 }
